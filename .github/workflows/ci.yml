@@ -82,7 +82,7 @@ jobs:
         include:
           - { target: linux/amd64, runs-on: ubuntu-latest }
           - { target: linux/arm64, runs-on: ubuntu-24.04-arm }
-          - { target: darwin/arm64, runs-on: macos-14 }
+          - { target: darwin/arm64, runs-on: macos-latest }
           - { target: windows/amd64, runs-on: windows-latest }
           - { target: windows/arm64, runs-on: windows-11-arm }
     steps:
