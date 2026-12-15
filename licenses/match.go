@@ -1,6 +1,7 @@
-// Package licenses provides ecosystem-agnostic detection of license files by filename. It is
-// intentionally conservative: it matches the conventional license/notice filenames and ignores
-// source files that merely contain the word "license" (e.g. license-checker.js).
+// Package licenses provides ecosystem-agnostic detection of license files by
+// filename. It is intentionally conservative: it matches the conventional
+// license/notice filenames and ignores source files that merely contain the
+// word "license" (e.g. license-checker.js).
 package licenses
 
 import (
@@ -22,7 +23,8 @@ var allowedExt = map[string]struct{}{
 	".rst": {},
 }
 
-// IsLicenseFile reports whether the given path's base name looks like a license or notice file.
+// IsLicenseFile reports whether the given path's base name looks like a license
+// or notice file.
 func IsLicenseFile(p string) bool {
 	base := strings.ToLower(path.Base(filepathToSlash(p)))
 	if base == "" {

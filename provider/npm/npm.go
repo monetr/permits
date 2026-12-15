@@ -122,18 +122,30 @@ func majorVersion(v any) int {
 	return 9
 }
 
-func loadLockfile(p string) (lockfile, error) {
-	raw, err := os.ReadFile(p)
+// loadLockfile will return every YAML document in the lockfile. Newer versions
+// of pnpm write a document for pnpm itself before the real lockfile, and
+// yaml.Unmarshal would only ever read that first one.
+func loadLockfile(p string) ([]lockfile, error) {
+	f, err := os.Open(p)
 	if err != nil {
-		return lockfile{}, err
+		return nil, err
+	}
+	defer f.Close()
+
+	var docs []lockfile
+	decoder := yaml.NewDecoder(f)
+	for {
+		var lf lockfile
+		if err := decoder.Decode(&lf); err == io.EOF {
+			break
+		} else if err != nil {
+			return nil, fmt.Errorf("parsing %s: %w", p, err)
+		}
+
+		docs = append(docs, lf)
 	}
 
-	var lf lockfile
-	if err := yaml.Unmarshal(raw, &lf); err != nil {
-		return lockfile{}, fmt.Errorf("parsing %s: %w", p, err)
-	}
-
-	return lf, nil
+	return docs, nil
 }
 
 // depCollector accumulates unique, valid npm dependencies. It rejects empty and non-registry
@@ -167,18 +179,20 @@ func (c *depCollector) add(name, version string) {
 
 // Scan parses the full resolved dependency set (incl. transitive).
 func (s *Scanner) Scan(_ context.Context, p string) ([]model.Dependency, error) {
-	lf, err := loadLockfile(p)
+	docs, err := loadLockfile(p)
 	if err != nil {
 		return nil, err
 	}
 
-	major := majorVersion(lf.LockfileVersion)
 	c := newDepCollector()
 
-	for _, keys := range []map[string]struct{}{lf.Packages, lf.Snapshots} {
-		for k := range keys {
-			if name, version, ok := normalizeKey(k, major); ok {
-				c.add(name, version)
+	for _, lf := range docs {
+		major := majorVersion(lf.LockfileVersion)
+		for _, keys := range []map[string]struct{}{lf.Packages, lf.Snapshots} {
+			for k := range keys {
+				if name, version, ok := normalizeKey(k, major); ok {
+					c.add(name, version)
+				}
 			}
 		}
 	}
@@ -190,7 +204,7 @@ func (s *Scanner) Scan(_ context.Context, p string) ([]model.Dependency, error) 
 // reads pnpm's importers (v9) and the lockfile-root dependency maps (v5/v6); transitive
 // packages/snapshots are ignored.
 func (s *Scanner) ScanDirect(_ context.Context, p string) ([]model.Dependency, error) {
-	lf, err := loadLockfile(p)
+	docs, err := loadLockfile(p)
 	if err != nil {
 		return nil, err
 	}
@@ -208,16 +222,18 @@ func (s *Scanner) ScanDirect(_ context.Context, p string) ([]model.Dependency, e
 		}
 	}
 
-	for _, imp := range lf.Importers { // v9 (one entry per workspace)
-		addAll(imp.Dependencies)
-		addAll(imp.DevDependencies)
-		addAll(imp.OptionalDependencies)
-	}
+	for _, lf := range docs {
+		for _, imp := range lf.Importers { // v9 (one entry per workspace)
+			addAll(imp.Dependencies)
+			addAll(imp.DevDependencies)
+			addAll(imp.OptionalDependencies)
+		}
 
-	// v5/v6 keep direct deps at the lockfile root.
-	addAll(lf.Dependencies)
-	addAll(lf.DevDependencies)
-	addAll(lf.OptionalDependencies)
+		// v5/v6 keep direct deps at the lockfile root.
+		addAll(lf.Dependencies)
+		addAll(lf.DevDependencies)
+		addAll(lf.OptionalDependencies)
+	}
 
 	return c.deps, nil
 }

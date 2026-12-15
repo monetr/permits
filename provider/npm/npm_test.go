@@ -73,6 +73,40 @@ func TestScannerDirect(t *testing.T) {
 	}
 }
 
+func TestScannerMultipleDocuments(t *testing.T) {
+	t.Run("full graph includes every document", func(t *testing.T) {
+		deps, err := NewScanner().Scan(t.Context(), "../../testdata/pnpm-lock.multidoc.yaml")
+		if err != nil {
+			t.Fatalf("Scan: %v", err)
+		}
+
+		expected := []string{
+			"@tanstack/react-query@5.90.0",
+			"pnpm@12.25.1",
+			"react@19.2.0",
+			"typescript@7.0.2",
+		}
+		if result := depSet(deps); fmt.Sprint(result) != fmt.Sprint(expected) {
+			t.Errorf("got %v want %v", result, expected)
+		}
+	})
+
+	t.Run("direct deps come from the second document", func(t *testing.T) {
+		deps, err := NewScanner().ScanDirect(t.Context(), "../../testdata/pnpm-lock.multidoc.yaml")
+		if err != nil {
+			t.Fatalf("ScanDirect: %v", err)
+		}
+
+		expected := []string{
+			"@tanstack/react-query@5.90.0",
+			"typescript@7.0.2",
+		}
+		if result := depSet(deps); fmt.Sprint(result) != fmt.Sprint(expected) {
+			t.Errorf("got %v want %v", result, expected)
+		}
+	})
+}
+
 func TestNormalizeKey(t *testing.T) {
 	cases := []struct {
 		key, name, version string

@@ -7,14 +7,15 @@ import (
 	"github.com/google/licensecheck"
 )
 
-// Detect classifies raw license text and returns the distinct SPDX license identifiers it
-// recognizes, sorted. A single file may yield multiple IDs (e.g. a dual MIT/Apache-2.0 LICENSE). It
-// returns an empty slice when nothing is recognized; callers should treat that as "unknown", not
-// "unlicensed".
+// Detect classifies raw license text and returns the distinct SPDX license
+// identifiers it recognizes, sorted. A single file may yield multiple IDs (e.g.
+// a dual MIT/Apache-2.0 LICENSE). It returns an empty slice when nothing is
+// recognized; callers should treat that as "unknown", not "unlicensed".
 //
-// The "fair source" family (FSL, BUSL, Elastic) is detected first and is authoritative for the
-// file: google/licensecheck does not know these, and its partial matches on the embedded *future*
-// license (e.g. the MIT text inside FSL-1.1-MIT) would otherwise mislabel the current grant.
+// The "fair source" family (FSL, BUSL, Elastic) is detected first and is
+// authoritative for the file: google/licensecheck does not know these, and its
+// partial matches on the embedded *future* license (e.g. the MIT text inside
+// FSL-1.1-MIT) would otherwise mislabel the current grant.
 func Detect(text string) []string {
 	if text == "" {
 		return []string{}
@@ -41,9 +42,10 @@ func Detect(text string) []string {
 	return out
 }
 
-// fairSource recognizes the "fair source" / source-available license family that licensecheck's
-// builtin set lacks. Detection is anchored on these licenses' stable title lines and self-declared
-// abbreviations, matched against whitespace-normalized text so wrapping does not matter.
+// fairSource recognizes the "fair source" / source-available license family
+// that licensecheck's builtin set lacks. Detection is anchored on these
+// licenses' stable title lines and self-declared abbreviations, matched against
+// whitespace-normalized text so wrapping does not matter.
 func fairSource(text string) []string {
 	n := strings.ToLower(strings.Join(strings.Fields(text), " "))
 	set := map[string]struct{}{}

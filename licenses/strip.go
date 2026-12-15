@@ -7,21 +7,25 @@ import (
 	"strings"
 )
 
-// Link forms that appear in license/readme prose. This is deliberately not a markdown parser:
-// narrow patterns over prose-style documents keep the rewrite predictable, and anything they fail
-// to recognize is neutralized by the escaping pass instead of being trusted.
+// Link forms that appear in license/readme prose. This is deliberately not a
+// markdown parser: narrow patterns over prose-style documents keep the rewrite
+// predictable, and anything they fail to recognize is neutralized by the
+// escaping pass instead of being trusted.
 var (
-	// [text](dest), ![alt](dest), with optional <dest> brackets and a "title"/'title'. The text
-	// may contain one level of nested brackets, so badge links ([![alt](img)](dest)) and
-	// already-defanged hosts ("x[dot]com") still match.
+	// [text](dest), ![alt](dest), with optional <dest> brackets and a
+	// "title"/'title'. The text may contain one level of nested brackets, so
+	// badge links ([![alt](img)](dest)) and already-defanged hosts ("x[dot]com")
+	// still match.
 	inlineLinkRe = regexp.MustCompile(`!?\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\(\s*<?([^()<>\s]*)>?(?:\s+"[^"]*"|\s+'[^']*')?\s*\)`)
 	// Reference-style usages [text][label] and definition lines "[label]: dest".
 	refLinkRe = regexp.MustCompile(`\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\[[^\[\]]*\]`)
 	refDefRe  = regexp.MustCompile(`(?m)^[ \t]{0,3}\[([^\[\]]+)\]:[ \t]*<?([^<>\s]+)>?(?:[ \t]+"[^"]*"|[ \t]+'[^']*')?[ \t]*$`)
-	// <https://example.com/x>, <mailto:user@example.com>, and <user@example.com> autolinks.
+	// <https://example.com/x>, <mailto:user@example.com>, and <user@example.com>
+	// autolinks.
 	angleLinkRe = regexp.MustCompile(`<((?i:https?)://[^<>\s]+|(?i:mailto:)?[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})>`)
-	// Bare URLs, emails, and www hosts, which most renderers auto-link. The email domain must end
-	// in an alphabetic label so version specs like "lodash@4.17.21" are not mistaken for one.
+	// Bare URLs, emails, and www hosts, which most renderers auto-link. The email
+	// domain must end in an alphabetic label so version specs like
+	// "lodash@4.17.21" are not mistaken for one.
 	bareURLRe   = regexp.MustCompile(`\b(?i:https?)://[^\s<>"'\)\]]+`)
 	bareEmailRe = regexp.MustCompile(`\b[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\b`)
 	bareWWWRe   = regexp.MustCompile(`(?i)\bwww\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?:/[^\s<>"'\)\]]*)?`)
@@ -35,31 +39,34 @@ type StripOptions struct {
 	// collapses to its bare path ("[foo](/bar)" becomes "/bar").
 	Repository string
 	// TrustedHosts are hosts, subdomains included, whose http(s) links and bare
-	// URLs stay live instead of being censored, e.g. "github.com". Matching
-	// uses the parsed hostname, so lookalikes ("github.com.evil.com") and
-	// userinfo tricks ("https://github.com@evil.com") are not trusted. Trust
-	// never extends to images, which render without a click, nor to
-	// reference-style links, whose label indirection is not worth trusting.
+	// URLs stay live instead of being censored, e.g. "github.com". Matching uses
+	// the parsed hostname, so lookalikes ("github.com.evil.com") and userinfo
+	// tricks ("https://github.com@evil.com") are not trusted. Trust never extends
+	// to images, which render without a click, nor to reference-style links,
+	// whose label indirection is not worth trusting.
 	TrustedHosts []string
 	// StripHTML removes HTML/JSX elements from the text entirely instead of
 	// escaping them to visible plain text: tags are deleted (their inner text
-	// stays), comments and script/style blocks vanish with their contents.
-	// Fenced code blocks are not touched either way.
+	// stays), comments and script/style blocks vanish with their contents. Fenced
+	// code blocks are not touched either way.
 	StripHTML bool
 }
 
-// StripLinks rewrites a document into a form that is inert when rendered as markdown, MDX, or
-// HTML. Markdown link syntax ([text](dest), [text][ref], <autolink>) is unwrapped, bare URLs, www
-// hosts, and email addresses are censored in place by defanging the host ("https://github.com/foo"
-// becomes "github[dot]com/foo"), and whatever markup survives that, raw HTML/JSX tags, MDX
-// expressions and ESM, or unparseable link forms, is escaped (or, with
-// [StripOptions.StripHTML], removed). Links to [StripOptions.TrustedHosts] are the exception and
-// stay live. The rewrite is idempotent: re-running it with the same options is a no-op.
+// StripLinks rewrites a document into a form that is inert when rendered as
+// markdown, MDX, or HTML. Markdown link syntax ([text](dest), [text][ref],
+// <autolink>) is unwrapped, bare URLs, www hosts, and email addresses are
+// censored in place by defanging the host ("https://github.com/foo" becomes
+// "github[dot]com/foo"), and whatever markup survives that, raw HTML/JSX tags,
+// MDX expressions and ESM, or unparseable link forms, is escaped (or, with
+// [StripOptions.StripHTML], removed). Links to [StripOptions.TrustedHosts] are
+// the exception and stay live. The rewrite is idempotent: re-running it with
+// the same options is a no-op.
 func StripLinks(text string, opts StripOptions) string {
 	base := parseRepo(opts.Repository)
 
-	// NUL delimits the placeholders that carry trusted links past the escaping pass, so real NUL
-	// bytes (never legitimate in license text) must go first or they could forge one.
+	// NUL delimits the placeholders that carry trusted links past the escaping
+	// pass, so real NUL bytes (never legitimate in license text) must go first or
+	// they could forge one.
 	s := strings.ReplaceAll(text, "\x00", "")
 
 	var kept []string
@@ -68,9 +75,9 @@ func StripLinks(text string, opts StripOptions) string {
 		return "\x00" + strconv.Itoa(len(kept)-1) + "\x00"
 	}
 
-	// Nested constructs ([![alt](img)](dest)) are handled by recursing on the text capture, which
-	// the regex cannot descend into on its own. Depth is bounded; anything deeper is left for the
-	// escaping pass to neutralize.
+	// Nested constructs ([![alt](img)](dest)) are handled by recursing on the
+	// text capture, which the regex cannot descend into on its own. Depth is
+	// bounded; anything deeper is left for the escaping pass to neutralize.
 	var rewriteInline func(in string, depth int) string
 	rewriteInline = func(in string, depth int) string {
 		if depth > 4 {
@@ -93,8 +100,9 @@ func StripLinks(text string, opts StripOptions) string {
 	s = refLinkRe.ReplaceAllString(s, "$1")
 	s = refDefRe.ReplaceAllStringFunc(s, func(m string) string {
 		parts := refDefRe.FindStringSubmatch(m)
-		// "label: host[dot]tld/path" keeps the lookup table readable without being a definition
-		// any more, which in turn demotes any usage this pass missed to literal text.
+		// "label: host[dot]tld/path" keeps the lookup table readable without being
+		// a definition any more, which in turn demotes any usage this pass missed
+		// to literal text.
 		if disp, _ := destDisplay(parts[2], base); disp != "" {
 			return parts[1] + ": " + disp
 		}
@@ -138,8 +146,8 @@ func StripLinks(text string, opts StripOptions) string {
 		return escapeSegment(seg)
 	})
 
-	// Reverse order: a trusted link nested inside another trusted link's text was tokenized
-	// first, so its placeholder lives inside a later entry.
+	// Reverse order: a trusted link nested inside another trusted link's text was
+	// tokenized first, so its placeholder lives inside a later entry.
 	for i := len(kept) - 1; i >= 0; i-- {
 		s = strings.Replace(s, "\x00"+strconv.Itoa(i)+"\x00", kept[i], 1)
 	}
@@ -147,9 +155,10 @@ func StripLinks(text string, opts StripOptions) string {
 	return s
 }
 
-// trustedURL returns the canonical form of dest when it is an http(s) URL whose host is covered
-// by trusted, and "" otherwise. Parentheses and angle brackets are %-encoded so the URL can never
-// break out of the markdown syntax it is re-embedded in.
+// trustedURL returns the canonical form of dest when it is an http(s) URL whose
+// host is covered by trusted, and "" otherwise. Parentheses and angle brackets
+// are %-encoded so the URL can never break out of the markdown syntax it is
+// re-embedded in.
 func trustedURL(dest string, trusted []string) string {
 	if len(trusted) == 0 {
 		return ""
@@ -188,10 +197,11 @@ func hostTrusted(host string, trusted []string) bool {
 
 var urlBreakoutEscaper = strings.NewReplacer("(", "%28", ")", "%29", "<", "%3C", ">", "%3E")
 
-// escapeLinkText escapes unescaped brackets inside a kept link's text, so attacker text like
-// "a[x](b" cannot close the link early and shift its destination somewhere untrusted, and evens
-// out a trailing backslash run that would otherwise escape the closing bracket. The escaping is
-// parity-aware, which keeps it idempotent across runs.
+// escapeLinkText escapes unescaped brackets inside a kept link's text, so
+// attacker text like "a[x](b" cannot close the link early and shift its
+// destination somewhere untrusted, and evens out a trailing backslash run that
+// would otherwise escape the closing bracket. The escaping is parity-aware,
+// which keeps it idempotent across runs.
 func escapeLinkText(text string) string {
 	var b strings.Builder
 	b.Grow(len(text) + 8)
@@ -217,9 +227,10 @@ func escapeLinkText(text string) string {
 	return b.String()
 }
 
-// unwrapLink renders a stripped link from its text and the destination's display form, collapsing
-// the two when they say the same thing so "[github.com/x](https://github.com/x)" does not come out
-// as "github[dot]com/x (github[dot]com/x)". A non-external display is an unresolvable bare path,
+// unwrapLink renders a stripped link from its text and the destination's
+// display form, collapsing the two when they say the same thing so
+// "[github.com/x](https://github.com/x)" does not come out as "github[dot]com/x
+// (github[dot]com/x)". A non-external display is an unresolvable bare path,
 // which replaces the link outright.
 func unwrapLink(text, disp string, external bool) string {
 	text = strings.TrimSpace(text)
@@ -245,11 +256,11 @@ func sameTarget(text, disp string) bool {
 	return strings.EqualFold(norm(text), norm(disp))
 }
 
-// destDisplay turns a link destination into its display form. external reports whether the
-// destination points somewhere real (an absolute or repo-resolved URL, an email); a relative path
-// with no repo to resolve against comes back verbatim but not external, since it is only
-// meaningful as a path. An empty display means there is nothing worth keeping (fragments, opaque
-// schemes).
+// destDisplay turns a link destination into its display form. external reports
+// whether the destination points somewhere real (an absolute or repo-resolved
+// URL, an email); a relative path with no repo to resolve against comes back
+// verbatim but not external, since it is only meaningful as a path. An empty
+// display means there is nothing worth keeping (fragments, opaque schemes).
 func destDisplay(dest string, base *url.URL) (disp string, external bool) {
 	dest = strings.TrimSpace(dest)
 	if dest == "" || strings.HasPrefix(dest, "#") {
@@ -281,7 +292,8 @@ func destDisplay(dest string, base *url.URL) (disp string, external bool) {
 	return defangURL(u), true
 }
 
-// parseRepo prepares the repository URL as a resolution base, or nil when unusable.
+// parseRepo prepares the repository URL as a resolution base, or nil when
+// unusable.
 func parseRepo(repo string) *url.URL {
 	repo = strings.TrimSpace(repo)
 	if repo == "" {
@@ -297,8 +309,9 @@ func parseRepo(repo string) *url.URL {
 		return nil
 	}
 
-	// A trailing slash makes plain-relative destinations resolve under the project instead of
-	// replacing its last path segment. Root-relative ones (/foo) replace the path either way.
+	// A trailing slash makes plain-relative destinations resolve under the
+	// project instead of replacing its last path segment. Root-relative ones
+	// (/foo) replace the path either way.
 	if !strings.HasSuffix(u.Path, "/") {
 		u.Path += "/"
 	}
@@ -325,7 +338,8 @@ func defangAbs(raw string) string {
 		return defangURL(u)
 	}
 
-	// Schemeless (www.foo.com/x) or unparseable: defang everything up to the first slash.
+	// Schemeless (www.foo.com/x) or unparseable: defang everything up to the
+	// first slash.
 	s := raw
 	if i := strings.Index(s, "://"); i >= 0 {
 		s = s[i+3:]
@@ -339,15 +353,16 @@ func defangAbs(raw string) string {
 	return host
 }
 
-// trimTrail splits a bare match from the sentence punctuation the regex swallowed, so "see
-// http://x.com/y." keeps its full stop.
+// trimTrail splits a bare match from the sentence punctuation the regex
+// swallowed, so "see http://x.com/y." keeps its full stop.
 func trimTrail(m string) (core, tail string) {
 	core = strings.TrimRight(m, ".,;:!?")
 
 	return core, m[len(core):]
 }
 
-// defangEmail censors only the domain; the local part has no effect on auto-linking.
+// defangEmail censors only the domain; the local part has no effect on
+// auto-linking.
 func defangEmail(addr string) string {
 	local, domain, ok := strings.Cut(addr, "@")
 	if !ok {
@@ -357,16 +372,17 @@ func defangEmail(addr string) string {
 	return local + "@" + strings.ReplaceAll(domain, ".", "[dot]")
 }
 
-// HTML/JSX element forms removed by [StripOptions.StripHTML]. Script and style lose their
-// contents too; for every other element only the tags go, keeping inner text. Anything these miss
-// (an unterminated tag, a comment without its close) is still escaped by escapeSegment.
+// HTML/JSX element forms removed by [StripOptions.StripHTML]. Script and style
+// lose their contents too; for every other element only the tags go, keeping
+// inner text. Anything these miss (an unterminated tag, a comment without its
+// close) is still escaped by escapeSegment.
 var (
 	htmlCommentRe = regexp.MustCompile(`(?s)<!--.*?-->`)
 	htmlScriptRe  = regexp.MustCompile(`(?is)<script\b[^>]*>.*?</\s*script\s*>`)
 	htmlStyleRe   = regexp.MustCompile(`(?is)<style\b[^>]*>.*?</\s*style\s*>`)
 	htmlMiscRe    = regexp.MustCompile(`(?s)<![^>]*>|<\?[^>]*>`)
-	// A tag name is required and attributes must follow whitespace, so autolink leftovers like
-	// "<https://x>" (":" cannot continue a tag) are not eaten.
+	// A tag name is required and attributes must follow whitespace, so autolink
+	// leftovers like "<https://x>" (":" cannot continue a tag) are not eaten.
 	htmlTagRe = regexp.MustCompile(`(?s)</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>`)
 )
 
@@ -379,20 +395,21 @@ func removeHTML(s string) string {
 	return htmlTagRe.ReplaceAllString(s, "")
 }
 
-// esmLineRe finds a line-leading import/export keyword, which MDX would otherwise parse (and
-// execute) as an ESM statement.
+// esmLineRe finds a line-leading import/export keyword, which MDX would
+// otherwise parse (and execute) as an ESM statement.
 var esmLineRe = regexp.MustCompile(`(?m)^ {0,3}(import|export)\b`)
 
-// escapeSegment escapes the syntax that stays active after the link rewriting, so a document
-// rendered as markdown, or as MDX where raw tags are JSX and braces are evaluated JavaScript,
-// cannot smuggle in a link, an image, or code:
+// escapeSegment escapes the syntax that stays active after the link rewriting,
+// so a document rendered as markdown, or as MDX where raw tags are JSX and
+// braces are evaluated JavaScript, cannot smuggle in a link, an image, or code:
 //
-//   - "<" stops raw HTML/JSX tags, "{"/"}" stop MDX expressions. Backslash escapes render as the
-//     bare character in both CommonMark and MDX.
-//   - "](" stops any inline-link form the rewrites did not recognize, such as destinations with
-//     parentheses ("[x](javascript:alert(1))").
-//   - A line-leading import/export keyword gets its first letter HTML-entity-escaped, which
-//     renders identically but can never start an MDX ESM block.
+//   - "<" stops raw HTML/JSX tags, "{"/"}" stop MDX expressions. Backslash
+//     escapes render as the bare character in both CommonMark and MDX.
+//   - "](" stops any inline-link form the rewrites did not recognize, such as
+//     destinations with parentheses ("[x](javascript:alert(1))").
+//   - A line-leading import/export keyword gets its first letter
+//     HTML-entity-escaped, which renders identically but can never start an MDX
+//     ESM block.
 func escapeSegment(seg string) string {
 	seg = esmLineRe.ReplaceAllStringFunc(seg, func(m string) string {
 		kw := len(m) - len("import") // "import" and "export" are the same length
@@ -407,8 +424,8 @@ func escapeSegment(seg string) string {
 		ch := seg[i]
 		switch {
 		case ch == '<' || ch == '{' || ch == '}':
-			// An odd run means the character is already escaped; escaping again would instead
-			// escape the backslash and re-activate it.
+			// An odd run means the character is already escaped; escaping again would
+			// instead escape the backslash and re-activate it.
 			if backslashes%2 == 0 {
 				b.WriteByte('\\')
 			}
@@ -427,10 +444,11 @@ func escapeSegment(seg string) string {
 	return b.String()
 }
 
-// walkOutsideFences applies f to the runs of text between fenced code blocks and returns the
-// reassembled document. Fenced blocks pass through untouched: they are inert in markdown and MDX
-// alike, and rewrites inside them would display verbatim. The fence tracking errs toward
-// processing, only an unambiguous CommonMark fence is skipped.
+// walkOutsideFences applies f to the runs of text between fenced code blocks
+// and returns the reassembled document. Fenced blocks pass through untouched:
+// they are inert in markdown and MDX alike, and rewrites inside them would
+// display verbatim. The fence tracking errs toward processing, only an
+// unambiguous CommonMark fence is skipped.
 func walkOutsideFences(s string, f func(string) string) string {
 	var b, seg strings.Builder
 	flush := func() {
@@ -463,9 +481,10 @@ func walkOutsideFences(s string, f func(string) string) string {
 	return b.String()
 }
 
-// fenceOpen reports the fence marker ("```", "~~~~", ...) when line opens a CommonMark fenced
-// code block, or "" otherwise. Anything ambiguous is not a fence: skipping rewrites inside a
-// region the renderer does not treat as code would leave it active.
+// fenceOpen reports the fence marker ("```", "~~~~", ...) when line opens a
+// CommonMark fenced code block, or "" otherwise. Anything ambiguous is not a
+// fence: skipping rewrites inside a region the renderer does not treat as code
+// would leave it active.
 func fenceOpen(line string) string {
 	t := strings.TrimRight(line, "\r\n")
 
@@ -491,8 +510,8 @@ func fenceOpen(line string) string {
 		return ""
 	}
 
-	// CommonMark: an info string on a backtick fence cannot contain backticks (that would be an
-	// inline code span instead).
+	// CommonMark: an info string on a backtick fence cannot contain backticks
+	// (that would be an inline code span instead).
 	if c == '`' && strings.IndexByte(t[n:], '`') >= 0 {
 		return ""
 	}
@@ -500,9 +519,9 @@ func fenceOpen(line string) string {
 	return strings.Repeat(string(c), n)
 }
 
-// fenceCloses reports whether line closes the fence opened by open. It accepts a superset of
-// CommonMark's closing rule (any indentation), which only ever ends the skipped region early and
-// processes more, never less.
+// fenceCloses reports whether line closes the fence opened by open. It accepts
+// a superset of CommonMark's closing rule (any indentation), which only ever
+// ends the skipped region early and processes more, never less.
 func fenceCloses(open, line string) bool {
 	t := strings.TrimSpace(line)
 	if len(t) < len(open) {
